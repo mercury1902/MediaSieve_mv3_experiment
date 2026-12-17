@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Media Sieve</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5z"></path>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1 class="app-title">Media Sieve</h1>
+            <span class="version-pill" id="versionLabel">v2.0.0</span>
+          </div>
+          <p class="page-context" id="pageContext">Preparing scan...</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <select id="mseCodecModeSelect" class="header-select" aria-label="MSE codec preference" title="All Codecs: capture VP9/AV1/Opus WebM or H.264 MP4 up to 4K. Prefer MP4: request H.264 + AAC fMP4 from player." hidden>
+          <option value="all">All Codecs</option>
+          <option value="mp4">Prefer MP4</option>
+        </select>
+        <button type="button" class="btn btn-secondary btn-sm btn-toggle" id="mseCaptureBtn" aria-pressed="false" title="Capture MediaSource (MSE) video/audio chunks on this tab">Capture MSE</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="rescanBtn" aria-label="Rescan current page">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+            <polyline points="21 3 21 9 15 9"></polyline>
+          </svg>
+          <span>Rescan</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="queue-banner" id="queueBanner" aria-live="polite" hidden>
+      <div class="queue-row">
+        <div class="queue-info">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path>
+          </svg>
+          <span class="queue-folder" id="queueFolder">media_sieve/</span>
+          <span class="queue-status-pill" id="queueStatusPill">Running</span>
+        </div>
+        <div class="queue-controls">
+          <span class="queue-counts" id="queueCounts">0 / 0</span>
+          <button type="button" class="btn btn-danger-outline btn-xs" id="cancelQueueBtn">Cancel</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="dismissQueueBtn" aria-label="Dismiss completed queue" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <progress class="queue-progress" id="queueProgress" max="100" value="0"></progress>
+      <p class="queue-subtext" id="queueSubtext" hidden></p>
+    </section>
+
+    <section class="toolbar" id="toolbar" aria-label="Media filters and selection">
+      <div class="filter-tabs" role="tablist" aria-label="Media category">
+        <button type="button" class="filter-tab is-active" role="tab" aria-selected="true" data-filter="all" id="filterAll">
+          <span>All</span>
+          <span class="tab-count" id="countAll">0</span>
+        </button>
+        <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="image" id="filterImage">
+          <span>Images</span>
+          <span class="tab-count" id="countImage">0</span>
+        </button>
+        <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="video" id="filterVideo">
+          <span>Videos</span>
+          <span class="tab-count" id="countVideo">0</span>
+        </button>
+        <button type="button" class="filter-tab" role="tab" aria-selected="false" data-filter="audio" id="filterAudio">
+          <span>Audio</span>
+          <span class="tab-count" id="countAudio">0</span>
+        </button>
+      </div>
+      <div class="filter-search-row">
+        <select id="hostFilterSelect" class="toolbar-select" aria-label="Filter by host or domain" disabled>
+          <option value="">All hosts (0)</option>
+        </select>
+        <div class="search-input-wrap">
+          <input type="search" id="searchFilterInput" class="toolbar-search" placeholder="Filter name, URL, ext..." aria-label="Filter media by name, URL, or extension" autocomplete="off" spellcheck="false">
+          <button type="button" id="clearSearchBtn" class="btn btn-ghost btn-xs search-clear-btn" aria-label="Clear text filter" title="Clear text filter" hidden>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="selection-bar">
+        <label class="select-all-label" for="selectAllCheckbox">
+          <input type="checkbox" id="selectAllCheckbox" class="ms-checkbox" disabled>
+          <span>Select All</span>
+        </label>
+        <div class="quick-toggles" role="group" aria-label="Quick media filters">
+          <button type="button" class="chip-toggle" id="hideCssBgBtn" aria-pressed="false" title="Hide decorative CSS background-image items">No CSS-BG</button>
+          <button type="button" class="chip-toggle" id="largeOnlyBtn" aria-pressed="false" title="Hide small images under 300px (keeps audio and unsized streams)">≥300px</button>
+        </div>
+        <span class="selection-count" id="selectionCount">Selected: 0 / 0</span>
+      </div>
+    </section>
+
+    <div class="notice-banner notice-warning" id="streamBanner" role="status" hidden>
+      <svg class="notice-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"></circle>
+        <line x1="12" y1="8" x2="12" y2="12"></line>
+        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+      </svg>
+      <span class="notice-text" id="streamBannerText">STREAM manifest only (.m3u8/.mpd) — saves playlist/manifest file, not segmented video</span>
+    </div>
+
+    <div class="notice-banner notice-danger" id="actionNotice" role="alert" hidden>
+      <svg class="notice-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+        <line x1="12" y1="9" x2="12" y2="13"></line>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+      <span class="notice-text" id="actionNoticeText"></span>
+      <button type="button" class="btn btn-ghost btn-xs" id="dismissNoticeBtn" aria-label="Dismiss alert">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <main class="viewport" id="viewport">
+      <section class="state-loading" id="stateLoading" aria-label="Scanning page media">
+        <div class="skeleton-row">
+          <div class="skeleton-check"></div>
+          <div class="skeleton-thumb"></div>
+          <div class="skeleton-body">
+            <div class="skeleton-line skeleton-line-lg"></div>
+            <div class="skeleton-line skeleton-line-sm"></div>
+            <div class="skeleton-line skeleton-line-xs"></div>
+          </div>
+        </div>
+        <div class="skeleton-row">
+          <div class="skeleton-check"></div>
+          <div class="skeleton-thumb"></div>
+          <div class="skeleton-body">
+            <div class="skeleton-line skeleton-line-lg"></div>
+            <div class="skeleton-line skeleton-line-sm"></div>
+            <div class="skeleton-line skeleton-line-xs"></div>
+          </div>
+        </div>
+        <div class="skeleton-row">
+          <div class="skeleton-check"></div>
+          <div class="skeleton-thumb"></div>
+          <div class="skeleton-body">
+            <div class="skeleton-line skeleton-line-lg"></div>
+            <div class="skeleton-line skeleton-line-sm"></div>
+            <div class="skeleton-line skeleton-line-xs"></div>
+          </div>
+        </div>
+        <div class="skeleton-row">
+          <div class="skeleton-check"></div>
+          <div class="skeleton-thumb"></div>
+          <div class="skeleton-body">
+            <div class="skeleton-line skeleton-line-lg"></div>
+            <div class="skeleton-line skeleton-line-sm"></div>
+            <div class="skeleton-line skeleton-line-xs"></div>
+          </div>
+        </div>
+        <div class="skeleton-row">
+          <div class="skeleton-check"></div>
+          <div class="skeleton-thumb"></div>
+          <div class="skeleton-body">
+            <div class="skeleton-line skeleton-line-lg"></div>
+            <div class="skeleton-line skeleton-line-sm"></div>
+            <div class="skeleton-line skeleton-line-xs"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="state-panel" id="stateEmpty" hidden>
+        <div class="state-header">
+          <svg class="state-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <circle cx="8.5" cy="9.5" r="1.5"></circle>
+            <path d="M21 15l-5-5L5 20"></path>
+          </svg>
+          <h2 class="state-title" id="emptyTitle">No media items found</h2>
+        </div>
+        <p class="state-desc" id="emptyDesc">Images smaller than 32x32 px and 1x1 tracking pixels are hidden by default. Scroll down to load lazy media or rescan this tab.</p>
+        <button type="button" class="btn btn-secondary" id="emptyRescanBtn">Rescan Page</button>
+      </section>
+
+      <section class="state-panel" id="stateError" role="alert" hidden>
+        <div class="state-header state-header-danger">
+          <svg class="state-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <line x1="15" y1="9" x2="9" y2="15"></line>
+            <line x1="9" y1="9" x2="15" y2="15"></line>
+          </svg>
+          <h2 class="state-title" id="errorTitle">Cannot scan this page</h2>
+        </div>
+        <p class="state-desc" id="errorDesc">This tab cannot be scanned because browser security restricts extensions on internal or store pages.</p>
+        <button type="button" class="btn btn-secondary" id="errorRetryBtn" hidden>Retry Scan</button>
+      </section>
+
+      <ul class="media-list" id="mediaList" hidden></ul>
+    </main>
+
+    <footer class="app-footer">
+      <span class="footer-meta" id="footerMeta">Scanning tab...</span>
+      <button type="button" class="btn btn-primary" id="downloadSelectedBtn" disabled>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span id="downloadSelectedLabel">Download Selected</span>
+      </button>
+    </footer>
+  </div>
+  <script src="popup.js" defer></script>
+</body>
+</html>
